@@ -121,10 +121,12 @@ IVP_STATIC_ASSERT(sizeof(IvpInvokePayload) == 32, "IvpInvokePayload must be 32 b
 //
 //   IvpResultPayload
 //   IvpBufferDesc[buffer_count]   (output descriptors as filled by the plugin)
+//   output bytes                  (each desc.offset, desc.size)
 //
-// Input descriptors are not echoed. Output descriptors carry the final size and
-// stride. `error_text` is a NUL-terminated UTF-8 string and is only meaningful
-// when status != IVP_STATUS_OK.
+// Only IVP_ROLE_OUTPUT buffers are echoed, in their original relative order.
+// Each output descriptor carries the final size/stride and an offset to its
+// bytes inside this payload. `error_text` is a NUL-terminated UTF-8 string and
+// is only meaningful when status != IVP_STATUS_OK.
 typedef struct IvpResultPayload
 {
     uint32_t struct_size;

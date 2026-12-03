@@ -122,6 +122,7 @@ descriptor and returns without writing data.
 ```
 IvpResultPayload
 IvpBufferDesc[buffer_count]   (output descriptors only)
+output bytes                  (at each desc.offset, desc.size)
 ```
 
 `status` is an `IvpStatus`. On failure `error_text` carries a UTF-8 reason.
@@ -199,6 +200,4 @@ wire format.
 
 - Shared-memory transport with a capability flag in `HELLO_ACK`.
 - Streaming/intermediate-progress frames.
-- A stable C configuration header so pure-C plugins can author config blobs
-  without the C++ `ImageGL::*` structs.
 - Sidecar hashing/signature manifest for plugin integrity.

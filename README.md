@@ -34,6 +34,7 @@ stream:
 include/imagegl/        ImageGL API used by the sandbox adapter (legacy path)
 include/imageplugin/
   types.h               Shared POD types: status, formats, opcodes, buffers
+  configs.h             Fixed-layout config blobs (scale/restore/denoise/...)
   process.h             Wire protocol: framing, HELLO, INVOKE, RESULT, ...
   plugin.h              Plugin-side C ABI v2 (generic invoke)
   host.h                Host-side C ABI: spawn, info, invoke, cancel, shutdown

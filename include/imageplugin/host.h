@@ -113,6 +113,10 @@ IvpStatus ivp_host_invoke(IvpHost* host, const IvpInvokeCall* call,
 // Best-effort cancel of an in-flight request id (from IvpInvokeResult).
 IvpStatus ivp_host_cancel(IvpHost* host, uint32_t request_id);
 
+// Best-effort cancel of the request currently in flight on `host`. Safe to call
+// from another thread while ivp_host_invoke is blocked; a no-op when idle.
+IvpStatus ivp_host_cancel_current(IvpHost* host);
+
 // Graceful shutdown: sends SHUTDOWN and waits for the sandbox to exit. Safe to
 // call more than once.
 IvpStatus ivp_host_shutdown(IvpHost* host);
