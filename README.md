@@ -1,52 +1,123 @@
 # ImagePluginSDK
 
-Stable, header-only C ABI for ImageViewer image plugins.
+Stable C ABI and out-of-process protocol for ImageViewer image plugins.
 
 This repository is the single source of truth for the plugin contract shared by
-the public ImageViewer host and the (separate) GPU plugin implementation. It
-contains no implementation and no secrets.
+the ImageViewer host, the `imagegl-plugin` implementation and any third-party
+plugin. It contains only headers and documentation — no implementation, no
+secrets.
+
+## Execution model
+
+Plugins do not run inside the ImageViewer process. The host launches one
+**sandbox process** per plugin instance and talks to it over a framed byte
+stream:
+
+```text
++-------------------+   frames over stdin/stdout   +----------------+   C ABI   +-------------+
+| ImageViewer host  | <--------------------------> | ivplugin-host  | <-------> | plugin.dll  |
+| (IvpHost client)  |                              | (sandbox)      |           | (.so/.dll)  |
++-------------------+                              +----------------+           +-------------+
+```
+
+- The plugin is a shared library exporting `ivPluginGetApiV2` (`plugin.h`).
+- `ivplugin-host` is a small executable that loads the library, performs the
+  `HELLO` handshake and bridges each `INVOKE` frame to `IvpPluginApi::invoke`.
+- The host application uses `host.h`; it never loads the plugin or speaks ABI
+  pointers itself.
+- One process per plugin instance: a crash, hang or memory corruption in a
+  plugin cannot corrupt the host.
 
 ## Layout
 
 ```
-include/imagegl/        Public GPU stage API (ImageGL namespace)
-include/imageplugin/    Plugin entry point and service tables
-  abi.h                 IV_PLUGIN_ABI_VERSION, IvPluginApi, IvGpuApi
+include/imagegl/        ImageGL API used by the sandbox adapter (legacy path)
+include/imageplugin/
+  types.h               Shared POD types: status, formats, opcodes, buffers
+  process.h             Wire protocol: framing, HELLO, INVOKE, RESULT, ...
+  plugin.h              Plugin-side C ABI v2 (generic invoke)
+  host.h                Host-side C ABI: spawn, info, invoke, cancel, shutdown
+  abi.h                 Legacy in-process C ABI v1 (typed IvGpuApi)
+docs/out-of-process.md  Design notes: lifecycle, framing, limits, security
 CMakeLists.txt          INTERFACE target ImagePluginSdk
 ```
 
+## Contract layers
+
+| Layer | Header | Boundary | Notes |
+|-------|--------|----------|-------|
+| Wire protocol | `process.h` | host process <-> sandbox | Little-endian, fixed structs, offsets into the payload |
+| Plugin ABI | `plugin.h` | sandbox <-> plugin library | Pure C, pointer-based, valid for one call |
+| Host API | `host.h` | host application <-> host runtime | Pure C, opaque `IvpHost` |
+| Legacy ABI | `abi.h` | sandbox adapter <-> legacy plugin | Typed `IvGpuApi`; v1 only |
+
+The sandbox prefers `ivPluginGetApiV2`. If a library only exports the legacy
+`ivPluginGetApi`, the sandbox adapts `ImageGL::*` calls to the same opcodes.
+
 ## ABI rules
 
-- Only plain-old-data types cross the module boundary.
-- Never pass STL containers, exceptions, or heap ownership across the boundary.
-- Buffers are allocated by the caller; the plugin never retains them.
+- Only plain-old-data types cross any boundary.
+- Never pass STL containers, exceptions, or heap ownership across a boundary.
+- Wire structs use fixed-width integers only and are defined in `types.h`;
+  no pointer or enum-typed fields on the wire.
+- Buffers are owned by the host. The sandbox maps them for the duration of one
+  call; the plugin must not retain them.
 - Structures are versioned with `struct_size`; append fields only.
-- Any breaking change bumps `IV_PLUGIN_ABI_VERSION` and gets a new git tag.
+- Any breaking change bumps `IVP_PROTOCOL_VERSION` / `IVP_PLUGIN_ABI_VERSION`
+  and gets a new git tag.
 
 ## Versioning
 
-| ABI version | Git tag | Notes |
-|-------------|---------|-------|
-| 1 | `sdk-v1` | Initial GPU plugin ABI |
+| Contract | Constant | Version | Tag | Notes |
+|----------|----------|---------|-----|-------|
+| Plugin ABI (typed) | `IV_PLUGIN_ABI_VERSION` | 1 | `sdk-v1` | Legacy in-process GPU table |
+| Plugin ABI (generic) | `IVP_PLUGIN_ABI_VERSION` | 2 | `sdk-v2` | Out-of-process C ABI |
+| Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v2` | Host <-> sandbox frames |
 
-Both the host and every plugin must pin the same tag:
+Tags are created when a contract version is released. Both the host and every
+plugin must pin the same tag:
 
 ```bash
 git submodule add https://gitee.com/OpenMedia/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1
+git checkout sdk-v2
 ```
 
 ## Plugin entry point
 
-A plugin exports exactly one symbol:
+A v2 plugin exports exactly one symbol:
 
-```cpp
-extern "C" IV_PLUGIN_EXPORT const IvPluginApi* ivPluginGetApi(uint32_t host_abi_version);
+```c
+const IvpPluginApi* ivPluginGetApiV2(uint32_t host_abi_version);
 ```
 
-The returned `IvPluginApi` provides plugin lifetime, license activation and the
-`IvGpuApi` service table. See `include/imageplugin/abi.h` for the full contract.
+The returned table exposes `info`, `create`, `destroy`, `invoke`, `cancel` and
+`last_error`. The sandbox calls `create` once, forwards every operation through
+`invoke`, then calls `destroy` on shutdown. See `include/imageplugin/plugin.h`.
+
+## Sandbox launcher
+
+`ivplugin-host` reserves its stdin/stdout for the protocol and must not print
+protocol bytes to stderr's stream. A minimal invocation:
+
+```text
+ivplugin-host --plugin /abs/path/plugin.dll [--log-level N]
+```
+
+The launcher validates the plugin ABI, sends `HELLO_ACK` and exits non-zero on
+a handshake failure. The host runtime (`host.h` implementation) is responsible
+for creating the pipes, spawning the process and enforcing timeouts.
+
+## Security
+
+- The plugin runs in its own process with no access to host memory.
+- The launcher should run inside a job object (Windows) or resource-limited
+  child (POSIX) and should not inherit unrelated handles.
+- Only the plugin path supplied in `IvpHostOptions` is loaded; do not search
+  PATH for plugins.
+- The wire parser validates `magic`, `protocol_version`, `header_size`,
+  `payload_size`, `buffer_count`, every `offset`/`size` and the negotiated
+  `max_payload_bytes` before touching memory.
 
 ## License
 

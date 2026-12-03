@@ -1,7 +1,7 @@
 #ifndef IMAGEPLUGIN_ABI_H
 #define IMAGEPLUGIN_ABI_H
 
-// ImagePluginSDK — stable C ABI between the ImageViewer host and image plugins.
+// ImagePluginSDK - stable C ABI between the ImageViewer host and image plugins.
 //
 // Rules for every type and function in this header:
 //   * Only plain-old-data (POD) types cross the module boundary.
