@@ -20,7 +20,7 @@ stream:
 +-------------------+                              +----------------+           +-------------+
 ```
 
-- The plugin is a shared library exporting `ivPluginGetApiV2` (`plugin.h`).
+- The plugin is a shared library exporting `ivPluginGetApiV1` (`plugin.h`).
 - `ivplugin-host` is a small executable that loads the library, performs the
   `HELLO` handshake and bridges each `INVOKE` frame to `IvpPluginApi::invoke`.
 - The host application uses `host.h`; it never loads the plugin or speaks ABI
@@ -39,9 +39,8 @@ include/imageplugin/
   types.h               Shared POD types: status, formats, opcodes, buffers
   configs.h             Fixed-layout config blobs (scale/restore/denoise/...)
   process.h             Wire protocol: framing, HELLO, INVOKE, RESULT, ...
-  plugin.h              Plugin-side C ABI v2 (generic invoke)
+  plugin.h              Plugin-side C ABI v1 (generic invoke)
   host.h                Host-side C ABI: spawn, info, invoke, cancel, shutdown
-  abi.h                 Legacy in-process C ABI v1 (typed IvGpuApi)
 docs/out-of-process.md  Design notes: lifecycle, framing, limits, security
 CMakeLists.txt          INTERFACE target ImagePluginSdk
 ```
@@ -58,10 +57,10 @@ copy behind.
 | Wire protocol | `process.h` | host process <-> sandbox | Little-endian, fixed structs, offsets into the payload |
 | Plugin ABI | `plugin.h` | sandbox <-> plugin library | Pure C, pointer-based, valid for one call |
 | Host API | `host.h` | host application <-> host runtime | Pure C, opaque `IvpHost` |
-| Legacy ABI | `abi.h` | sandbox adapter <-> legacy plugin | Typed `IvGpuApi`; v1 only |
 
-The sandbox prefers `ivPluginGetApiV2`. If a library only exports the legacy
-`ivPluginGetApi`, the sandbox adapts `ImageGL::*` calls to the same opcodes.
+A plugin exports `ivPluginGetApiV1` and nothing else. The sandbox does not fall
+back to any older table, so a library built against a removed contract fails the
+handshake with a named error instead of half-working.
 
 ## ABI rules
 
@@ -79,9 +78,13 @@ The sandbox prefers `ivPluginGetApiV2`. If a library only exports the legacy
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| Plugin ABI (typed) | `IV_PLUGIN_ABI_VERSION` | 1 | `sdk-v1` | Legacy in-process GPU table |
-| Plugin ABI (generic) | `IVP_PLUGIN_ABI_VERSION` | 2 | `sdk-v2` | Out-of-process C ABI |
-| Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v2` | Host <-> sandbox frames |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.0.0 | `sdk-v1.0.0` | Header contract, first release |
+| Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
+| Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
+
+All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
+typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
+implemented it and it is not part of this release.
 
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:
@@ -89,15 +92,15 @@ plugin must pin the same tag:
 ```bash
 git submodule add https://gitee.com/OpenMedia/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v2
+git checkout sdk-v1.0.0
 ```
 
 ## Plugin entry point
 
-A v2 plugin exports exactly one symbol:
+A plugin exports exactly one symbol:
 
 ```c
-const IvpPluginApi* ivPluginGetApiV2(uint32_t host_abi_version);
+const IvpPluginApi* ivPluginGetApiV1(uint32_t host_abi_version);
 ```
 
 The returned table exposes `info`, `create`, `destroy`, `invoke`, `cancel` and

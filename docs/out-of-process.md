@@ -1,6 +1,6 @@
 # Out-of-process plugin contract
 
-Status: protocol v1 / plugin ABI v2 (tag `sdk-v2`)
+Status: SDK 1.0.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.0.0`)
 
 This document is the design reference for the headers in `include/imageplugin/`.
 It explains *why* the contract is shaped the way it is and how the host, the
@@ -31,7 +31,7 @@ host process                         sandbox process
 IvpHost  --(pipe: frames)--------->  ivplugin-host
          <--------(pipe: frames)----
                                      dlopen/load(plugin)
-                                     ivPluginGetApiV2(2)
+                                     ivPluginGetApiV1(1)
                                      api->create()
                                      loop { read frame; dispatch }
                                      api->destroy()
@@ -140,26 +140,6 @@ between stages. A plugin that ignores cancellation simply delays the response.
 destroy the instance and exit; the host should kill the child after a grace
 period.
 
-## Opcode mapping (legacy v1 adapter)
-
-When a plugin only implements `abi.h` (v1), the sandbox maps:
-
-| Opcode | Legacy call |
-|--------|-------------|
-| `IVP_OP_FORMAT_CONVERT` | `IvGpuApi::format_convert` |
-| `IVP_OP_SCALE` | `scale_configure` + `scale` |
-| `IVP_OP_DENOISE` | `denoise_configure` + `denoise` |
-| `IVP_OP_RESTORE` | `restore_configure` + `restore` |
-| `IVP_OP_DEBLUR` | `deblur_configure` + `deblur` |
-| `IVP_OP_POSTPROCESS` | `postprocess_configure` + `postprocess` |
-| `IVP_OP_WATERMARK` | `watermark_configure` + `watermark` |
-| `IVP_OP_SDR2HDR` | `sdr2hdr_configure` + `sdr2hdr_convert` |
-| `IVP_OP_HDR2SDR` | `hdr2sdr_configure` + `hdr2sdr_tone_map`/`hdr2sdr_radiance` |
-
-The config blob is the serialized `ImageGL::Gl*Config` for the matching
-`IVP_CONFIG_*`. The adapter owns the deserialization; plugins never parse the
-wire format.
-
 ## Limits (v1)
 
 | Limit | Value |
@@ -196,8 +176,9 @@ wire format.
 - Treat plugin output as hostile: clamp sizes, validate strides and formats,
   and never trust `error_text` beyond its NUL terminator.
 
-## Open items for v2
+## Open items for later versions
 
-- Shared-memory transport with a capability flag in `HELLO_ACK`.
+- Named-pipe/socket transport behind a `HELLO_ACK` capability flag (the
+  shared-memory arena already ships in 1.0.0).
 - Streaming/intermediate-progress frames.
 - Sidecar hashing/signature manifest for plugin integrity.

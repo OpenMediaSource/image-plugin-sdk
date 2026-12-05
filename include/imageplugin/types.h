@@ -53,12 +53,17 @@ extern "C" {
 // ---------------------------------------------------------------------------
 // Versions and limits
 // ---------------------------------------------------------------------------
+//
+// SDK 1.0.0 publishes three contracts, all at version 1: this wire protocol,
+// the plugin C ABI below, and (through the CMake project version) the SDK
+// itself. Bumping either constant is a breaking change for every pin of the
+// SDK, because host and plugin must agree on both numbers.
 
 // Wire protocol between the host process and the sandbox process.
 #define IVP_PROTOCOL_VERSION 1u
 
 // C ABI exported by plugin shared libraries (see plugin.h).
-#define IVP_PLUGIN_ABI_VERSION 2u
+#define IVP_PLUGIN_ABI_VERSION 1u
 
 // Frame magic = 'IVP1' read as a little-endian uint32_t.
 #define IVP_FRAME_MAGIC 0x31505649u
@@ -182,8 +187,8 @@ enum
     IVP_OP_VENDOR_BASE = 0x10000
 };
 
-// Configuration kinds. The blob layout for a kind is defined by the SDK headers
-// (the ImageGL::Gl*Config structs in abi.h) or by the vendor for
+// Configuration kinds. The blob layout for a kind is defined by the SDK
+// headers (the imagegl/*.h config structs) or by the vendor for
 // IVP_CONFIG_VENDOR_BASE and above. The transport treats the blob as opaque.
 enum
 {

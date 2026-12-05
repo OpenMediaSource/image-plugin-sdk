@@ -80,7 +80,7 @@ static const IvpPluginApi kApi = {
     plugin_last_error
 };
 
-IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV2(uint32_t host_abi_version)
+IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV1(uint32_t host_abi_version)
 {
     if (host_abi_version < IVP_PLUGIN_ABI_VERSION)
         return 0;

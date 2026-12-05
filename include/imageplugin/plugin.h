@@ -1,12 +1,12 @@
 #ifndef IMAGEPLUGIN_PLUGIN_H
 #define IMAGEPLUGIN_PLUGIN_H
 
-// ImagePluginSDK - canonical external plugin C ABI (version 2).
+// ImagePluginSDK - canonical external plugin C ABI (version 1).
 //
 // A plugin is a shared library (DLL/.so) loaded by the sandbox process. It
 // exports exactly one symbol:
 //
-//     extern "C" IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV2(uint32_t);
+//     extern "C" IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV1(uint32_t);
 //
 // The sandbox calls create() once, then forwards every INVOKE frame from the
 // host to invoke(). The plugin never sees the wire protocol and never talks to
@@ -20,9 +20,9 @@
 //   * `struct_size` is set by the caller; implementations may append fields.
 //   * Any breaking change bumps IVP_PLUGIN_ABI_VERSION.
 //
-// The legacy typed table in abi.h (IV_PLUGIN_ABI_VERSION 1) is still accepted:
-// the sandbox falls back to it when ivPluginGetApiV2 is absent and adapts the
-// ImageGL::* calls to these opcodes.
+// This is the only plugin ABI the SDK defines. There is no second table and no
+// fallback: a library that exports a different symbol is rejected by the
+// sandbox, which keeps the handshake honest for third-party plugins.
 
 #include "types.h"
 
@@ -120,7 +120,7 @@ IVP_STATIC_ASSERT(sizeof(IvpPluginApi) == 56, "IvpPluginApi must be 56 bytes");
 
 // Single exported symbol. The sandbox passes IVP_PLUGIN_ABI_VERSION and rejects
 // a NULL return or a mismatched `abi_version` in the returned table.
-IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV2(uint32_t host_abi_version);
+IVP_PLUGIN_EXPORT const IvpPluginApi* ivPluginGetApiV1(uint32_t host_abi_version);
 
 #ifdef __cplusplus
 } // extern "C"
