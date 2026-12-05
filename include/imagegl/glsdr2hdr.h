@@ -1,6 +1,8 @@
 #ifndef GLSDR2HDR_H
 #define GLSDR2HDR_H
 
+#include "pixelformat.h"
+
 #include <cstddef>
 
 namespace ImageGL
@@ -70,17 +72,18 @@ size_t GlSdr2HdrConvertOutputSize(int width, int height);
  *
  * The output is tightly packed RGB, three uint16_t samples per pixel in
  * little-endian byte order, with values in the range 0..1023. Rows are
- * stored top-down. RGBA and RGB24 sources are uploaded directly as sRGB;
- * other ImgFormat sources are first converted to RGBA with GlFormatConvert().
+ * stored top-down. RGBA8 and RGB8 sources are uploaded directly as sRGB;
+ * other PixelFormat sources are first converted to RGBA8 with
+ * GlFormatConvert().
  *
  * @param src        Source pixels.
- * @param srcFormat  Source Format::ImgFormat value.
+ * @param srcFormat  Source PixelFormat value.
  * @param width      Image width in pixels.
  * @param height     Image height in pixels.
  * @param dst        Destination buffer, sized with GlSdr2HdrConvertOutputSize().
  * @return 0 on success, -1 on failure (see GlSdr2HdrLastError()).
  */
-int GlSdr2HdrConvert(const unsigned char* src, int srcFormat,
+int GlSdr2HdrConvert(const unsigned char* src, PixelFormat srcFormat,
                  int width, int height, unsigned char* dst);
 
 } // namespace ImageGL

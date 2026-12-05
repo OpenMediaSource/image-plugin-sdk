@@ -19,8 +19,8 @@ typedef enum GlGpuBackend
  *
  * Defaults to enabled so library consumers and unit tests are unaffected. The
  * application sets this to false in the Basic edition; every GPU entry point
- * then refuses to run (headless context creation included) and the automatic
- * GPU paths in Image::Im* fall back to CPU.
+ * then refuses to run (headless context creation included). High level
+ * Image::Im* APIs are CPU-only and do not consult this switch.
  */
 void SetGpuEnabled(bool enabled);
 

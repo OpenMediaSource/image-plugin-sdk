@@ -31,7 +31,10 @@ stream:
 ## Layout
 
 ```
-include/imagegl/        ImageGL API used by the sandbox adapter (legacy path)
+include/imagegl/        ImageGL API: the GPU stages' public contract
+  pixelformat.h         ImageGL::PixelFormat, the layout vocabulary (values
+                        mirror IVP_FORMAT_*)
+  glscale.h ...         One header per GPU stage, declarations only
 include/imageplugin/
   types.h               Shared POD types: status, formats, opcodes, buffers
   configs.h             Fixed-layout config blobs (scale/restore/denoise/...)
@@ -42,6 +45,11 @@ include/imageplugin/
 docs/out-of-process.md  Design notes: lifecycle, framing, limits, security
 CMakeLists.txt          INTERFACE target ImagePluginSdk
 ```
+
+`include/imagegl/` is the single declaration site for the GPU stages: the
+`imagegl-plugin` implementation compiles against these headers, so a signature
+change that would break a consumer fails its build instead of leaving a stale
+copy behind.
 
 ## Contract layers
 
