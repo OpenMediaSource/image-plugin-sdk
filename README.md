@@ -31,18 +31,18 @@ stream:
 ## Layout
 
 ```
-include/imagegl/        ImageGL API: the GPU stages' public contract
-  pixelformat.h         ImageGL::PixelFormat, the layout vocabulary (values
-                        mirror IVP_FORMAT_*)
-  glscale.h ...         One header per GPU stage, declarations only
+include/imagegl/                ImageGL API: the GPU stages' public contract
+  pixelformat.h                 ImageGL::PixelFormat, the layout vocabulary (values
+                                mirror IVP_FORMAT_*)
+  glscale.h ...                 One header per GPU stage, declarations only
 include/imageplugin/
-  types.h               Shared POD types: status, formats, opcodes, buffers
-  configs.h             Fixed-layout config blobs (scale/restore/denoise/...)
-  process.h             Wire protocol: framing, HELLO, INVOKE, RESULT, ...
-  plugin.h              Plugin-side C ABI v1 (generic invoke)
-  host.h                Host-side C ABI: spawn, info, invoke, cancel, shutdown
-docs/out-of-process.md  Design notes: lifecycle, framing, limits, security
-CMakeLists.txt          INTERFACE target ImagePluginSdk
+  types.h                       Shared POD types: status, formats, opcodes, buffers
+  configs.h                     Fixed-layout config blobs (scale/restore/denoise/...)
+  process.h                     Wire protocol: framing, HELLO, INVOKE, RESULT, ...
+  plugin.h                      Plugin-side C ABI v1 (generic invoke)
+  host.h                        Host-side C ABI: spawn, info, invoke, cancel, shutdown
+docs/plugin-contract-design.md  Design notes: lifecycle, framing, limits, security
+CMakeLists.txt                  INTERFACE target ImagePluginSdk
 ```
 
 `include/imagegl/` is the single declaration site for the GPU stages: the
