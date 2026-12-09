@@ -1,6 +1,6 @@
 # Out-of-process plugin contract
 
-Status: SDK 1.0.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.0.0`)
+Status: SDK 1.1.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.1.0`)
 
 This document is the design reference for the headers in `include/imageplugin/`.
 It explains *why* the contract is shaped the way it is and how the host, the
@@ -16,9 +16,9 @@ sandbox and a plugin fit together.
 
 ## Non-goals (v1)
 
-- Shared-memory zero-copy. v1 copies buffers through the control pipe; a
-  shared-memory transport can be added as a new protocol version without
-  changing the plugin ABI.
+- Shared-memory zero-copy as a *protocol version*. It ships as a negotiated
+  extension instead (`wire_ext.h`): the frame layout is untouched, and a peer
+  that does not advertise the bit keeps copying through the control pipe.
 - Network or remote plugins.
 - Loading multiple plugin libraries into one sandbox.
 - Hot-reloading a plugin inside a running sandbox.
@@ -165,6 +165,8 @@ period.
   how many bytes are valid.
 - A breaking change to `process.h` bumps `IVP_PROTOCOL_VERSION`.
 - A breaking change to `plugin.h` bumps `IVP_PLUGIN_ABI_VERSION`.
+- A new negotiated transport bit goes to `wire_ext.h` and bumps neither: the
+  peer that does not advertise it keeps the previous behaviour.
 - Each bump gets a new git tag; host and plugin must pin the same tag.
 
 ## Security notes
@@ -179,6 +181,6 @@ period.
 ## Open items for later versions
 
 - Named-pipe/socket transport behind a `HELLO_ACK` capability flag (the
-  shared-memory arena already ships in 1.0.0).
+  shared-memory arena and streamed outputs already ship in `wire_ext.h`).
 - Streaming/intermediate-progress frames.
 - Sidecar hashing/signature manifest for plugin integrity.

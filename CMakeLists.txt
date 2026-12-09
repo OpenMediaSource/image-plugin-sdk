@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(ImagePluginSdk VERSION 1.0.0 LANGUAGES C CXX)
+project(ImagePluginSdk VERSION 1.1.0 LANGUAGES C CXX)
 
 # Public headers are valid C11 and C++17. The interface target only advertises
 # the C++ standard; C consumers should set C_STANDARD 11 themselves.

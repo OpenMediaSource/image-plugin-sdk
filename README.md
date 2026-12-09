@@ -39,6 +39,8 @@ include/imageplugin/
   types.h                       Shared POD types: status, formats, opcodes, buffers
   configs.h                     Fixed-layout config blobs (scale/restore/denoise/...)
   process.h                     Wire protocol: framing, HELLO, INVOKE, RESULT, ...
+  wire_ext.h                    Negotiated transport extensions: streamed outputs,
+                                shared arena (HELLO_ACK-gated, layout unchanged)
   plugin.h                      Plugin-side C ABI v1 (generic invoke)
   host.h                        Host-side C ABI: spawn, info, invoke, cancel, shutdown
 docs/plugin-contract-design.md  Design notes: lifecycle, framing, limits, security
@@ -55,6 +57,7 @@ copy behind.
 | Layer | Header | Boundary | Notes |
 |-------|--------|----------|-------|
 | Wire protocol | `process.h` | host process <-> sandbox | Little-endian, fixed structs, offsets into the payload |
+| Wire extensions | `wire_ext.h` | host process <-> sandbox, negotiated | Additive bits only; active when `HELLO_ACK.flags` offers them |
 | Plugin ABI | `plugin.h` | sandbox <-> plugin library | Pure C, pointer-based, valid for one call |
 | Host API | `host.h` | host application <-> host runtime | Pure C, opaque `IvpHost` |
 
@@ -78,7 +81,7 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.0.0 | `sdk-v1.0.0` | Header contract, first release |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.1.0 | `sdk-v1.1.0` | Adds `wire_ext.h`; no contract change |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
 
@@ -86,14 +89,47 @@ All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
 typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
 implemented it and it is not part of this release.
 
+SDK 1.1.0 is additive: it publishes `wire_ext.h`, which was previously carried
+by the client runtime. The wire layout and both contract versions are unchanged,
+so a 1.0.0 binary still interoperates.
+
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:
 
 ```bash
-git submodule add https://gitee.com/OpenMedia/image-plugin-sdk.git third_party/image-plugin-sdk
+git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.0.0
+git checkout sdk-v1.1.0
 ```
+
+## Wire extensions
+
+`wire_ext.h` carries the transport refinements that are negotiated instead of
+assumed. A frame's layout never changes; only *which* descriptor owns a byte
+region, and what `desc.offset` means.
+
+| Bit | Direction | Meaning |
+|-----|-----------|---------|
+| `IVP_BUFFER_FLAG_OMIT_DATA` | host -> sandbox | Output descriptor arrives without its capacity bytes; the sandbox allocates and streams the pixels back |
+| `IVP_ACK_FLAG_STREAM_OUTPUTS` | sandbox -> host | Sandbox understands `OMIT_DATA` |
+| `IVP_BUFFER_FLAG_SHARED` | host -> sandbox | Pixels live in the shared arena at `desc.offset`; nothing travels on the wire |
+| `IVP_ACK_FLAG_SHARED_ARENA` | sandbox -> host | Sandbox can map the arena section |
+| `IVP_MSG_ATTACH` | host -> sandbox | Map this section once, before the first `INVOKE` (answered with `PONG`) |
+
+Rules that keep the pair compatible:
+
+- A host never sends an extension bit the sandbox did not advertise, and a
+  sandbox never assumes one the host did not use. Both sides degrade to the
+  plain transport.
+- Additive behaviour goes here, not in `process.h`, and never bumps
+  `IVP_PROTOCOL_VERSION`.
+- Both ends include this header from the SDK. The sandbox does not depend on the
+  client runtime to compile, and the client runtime does not depend on the
+  sandbox.
+
+The arena *allocator* (`ivp_host_arena_alloc` / `ivp_host_arena_free`) is not
+part of this header: handing out regions out of the mapped section is host
+runtime behaviour, declared by the client runtime.
 
 ## Plugin entry point
 
