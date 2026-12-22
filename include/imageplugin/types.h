@@ -144,6 +144,7 @@ enum
     IVP_FORMAT_YUY2 = 19,
     IVP_FORMAT_P010 = 20,
     IVP_FORMAT_RGB10LE = 21,   /* packed 3x uint16 LE (HDR10 PQ10 output) */
+    IVP_FORMAT_BYTES = 22,     /* opaque byte blob (see IVP_OP_QUERY_PERF) */
     IVP_FORMAT_VENDOR_BASE = 0x10000
 };
 
@@ -184,6 +185,10 @@ enum
     IVP_OP_WATERMARK = 7,
     IVP_OP_SDR2HDR = 8,
     IVP_OP_HDR2SDR = 9,
+    // Reads the plugin's own performance snapshot into one output buffer of
+    // IVP_FORMAT_BYTES. The blob layout is imageplugin/perf.h; the plugin owns
+    // the counters, so this is the only way the host learns intra-plugin time.
+    IVP_OP_QUERY_PERF = 10,
     IVP_OP_VENDOR_BASE = 0x10000
 };
 
@@ -202,6 +207,7 @@ enum
     IVP_CONFIG_WATERMARK = 7,
     IVP_CONFIG_SDR2HDR = 8,
     IVP_CONFIG_HDR2SDR = 9,
+    IVP_CONFIG_QUERY_PERF = 10,   /* IvpQueryPerfConfig (configs.h) */
     IVP_CONFIG_VENDOR_BASE = 0x10000
 };
 
@@ -219,6 +225,7 @@ enum
     IVP_CAP_WATERMARK = IVP_CAP_BIT(IVP_OP_WATERMARK),
     IVP_CAP_SDR2HDR = IVP_CAP_BIT(IVP_OP_SDR2HDR),
     IVP_CAP_HDR2SDR = IVP_CAP_BIT(IVP_OP_HDR2SDR),
+    IVP_CAP_QUERY_PERF = IVP_CAP_BIT(IVP_OP_QUERY_PERF),
     IVP_CAP_VENDOR = 0x80000000u
 };
 

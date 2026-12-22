@@ -279,6 +279,31 @@ typedef struct IvpHdr2SdrConfig
 
 IVP_STATIC_ASSERT(sizeof(IvpHdr2SdrConfig) == 44, "IvpHdr2SdrConfig must be 44 bytes");
 
+// IVP_CONFIG_QUERY_PERF
+//
+// Deliberately carries no absolute timestamp: the plugin's steady clock is not
+// the host's, so "since_us" would be fake precision. The host asks for the most
+// recent samples and lays out its own timeline from the moment it received the
+// snapshot.
+typedef struct IvpQueryPerfConfig
+{
+    uint32_t struct_size;
+    uint32_t flags;          /* IVP_PERF_QUERY_* */
+    uint32_t opcode_filter;  /* 0 = every opcode */
+    uint32_t max_samples;    /* per-snapshot sample budget; 0 = aggregates only */
+} IvpQueryPerfConfig;
+
+IVP_STATIC_ASSERT(sizeof(IvpQueryPerfConfig) == 16,
+    "IvpQueryPerfConfig must be 16 bytes");
+
+enum
+{
+    // Include the per-call sample ring in the snapshot.
+    IVP_PERF_QUERY_INCLUDE_SAMPLES = 0x1,
+    // Clear counters and samples after the snapshot is serialized.
+    IVP_PERF_QUERY_RESET = 0x2
+};
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

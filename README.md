@@ -81,7 +81,7 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.1.0 | `sdk-v1.1.0` | Adds `wire_ext.h`; no contract change |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.2.0 | `sdk-v1.2.0` | Adds `perf.h` and `IVP_OP_QUERY_PERF`; no contract change |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
 
@@ -93,13 +93,20 @@ SDK 1.1.0 is additive: it publishes `wire_ext.h`, which was previously carried
 by the client runtime. The wire layout and both contract versions are unchanged,
 so a 1.0.0 binary still interoperates.
 
+SDK 1.2.0 is additive in the same way: it adds `perf.h` (`IvpPerfHeader`,
+`IvpPerfRecord`, `IvpPerfSample`), the `IVP_OP_QUERY_PERF` opcode with its
+capability bit, `IVP_FORMAT_BYTES` and `IvpQueryPerfConfig`. A query is an
+ordinary `INVOKE`, so neither contract version moves and 1.1.0 peers keep
+working; a plugin that does not advertise `IVP_CAP_QUERY_PERF` simply doesn't
+report timings.
+
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:
 
 ```bash
 git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.1.0
+git checkout sdk-v1.2.0
 ```
 
 ## Wire extensions

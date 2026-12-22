@@ -1,6 +1,6 @@
 # Out-of-process plugin contract
 
-Status: SDK 1.1.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.1.0`)
+Status: SDK 1.2.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.2.0`)
 
 This document is the design reference for the headers in `include/imageplugin/`.
 It explains *why* the contract is shaped the way it is and how the host, the
@@ -116,6 +116,27 @@ output descriptors' `size`/`stride`.
 The host may ask for an output size without transferring pixels by setting
 `IVP_BUFFER_FLAG_QUERY_SIZE` on an output descriptor. The plugin then fills the
 descriptor and returns without writing data.
+
+### Query-class opcodes
+
+`IVP_OP_QUERY_PERF` (10) is an ordinary `INVOKE`, not a new frame: the caller
+sends `IvpQueryPerfConfig` as the config blob plus one `IVP_ROLE_OUTPUT` buffer
+of format `IVP_FORMAT_BYTES` whose `size` is the capacity. The plugin serializes
+`IvpPerfHeader` + `IvpPerfRecord[]` + `IvpPerfSample[]` (see
+`imageplugin/perf.h`) into it and shrinks `desc.size` to the bytes written. With
+streamed outputs the capacity never crosses the wire: the sandbox allocates it
+locally and only the actual bytes come back.
+
+Rules that follow from reusing `INVOKE`:
+
+- The plugin must not count the query itself in its own statistics.
+- Plugins that do not advertise `IVP_CAP_QUERY_PERF` may return
+  `IVP_STATUS_UNSUPPORTED`; hosts should check the capability bit first and not
+  spend a round trip.
+- The query shares the per-host call serialization, so a host that polls must
+  do so off the UI thread.
+- Snapshots carry no absolute timestamps from the host's clock; the plugin
+  reports its own steady-clock deltas and the host lays out its timeline.
 
 ### RESULT
 
