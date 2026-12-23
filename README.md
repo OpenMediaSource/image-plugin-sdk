@@ -43,6 +43,10 @@ include/imageplugin/
                                 shared arena (HELLO_ACK-gated, layout unchanged)
   plugin.h                      Plugin-side C ABI v1 (generic invoke)
   host.h                        Host-side C ABI: spawn, info, invoke, cancel, shutdown
+include/imageloader/
+  loader_contract.h             ImageLoader vendor contract: the seven
+                                IVP_LOAD_* opcodes, tile/level/source/view
+                                structures, container and codec ids
 docs/plugin-contract-design.md  Design notes: lifecycle, framing, limits, security
 CMakeLists.txt                  INTERFACE target ImagePluginSdk
 ```
@@ -52,6 +56,10 @@ CMakeLists.txt                  INTERFACE target ImagePluginSdk
 change that would break a consumer fails its build instead of leaving a stale
 copy behind.
 
+`include/imageloader/` is the single declaration site for the loading contract:
+`imageloader` (the plugin) and the host integration both read the opcode and
+structure layout from here, so the two cannot drift apart.
+
 ## Contract layers
 
 | Layer | Header | Boundary | Notes |
@@ -60,6 +68,7 @@ copy behind.
 | Wire extensions | `wire_ext.h` | host process <-> sandbox, negotiated | Additive bits only; active when `HELLO_ACK.flags` offers them |
 | Plugin ABI | `plugin.h` | sandbox <-> plugin library | Pure C, pointer-based, valid for one call |
 | Host API | `host.h` | host application <-> host runtime | Pure C, opaque `IvpHost` |
+| ImageLoader vendor ops | `imageloader/loader_contract.h` | host application <-> loader plugin | Vendor opcodes `0x10001`..`0x10007`; own `IVP_LOAD_CONTRACT_VERSION`, independent of `IVP_PLUGIN_ABI_VERSION` |
 
 A plugin exports `ivPluginGetApiV1` and nothing else. The sandbox does not fall
 back to any older table, so a library built against a removed contract fails the
@@ -81,9 +90,10 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.2.0 | `sdk-v1.2.0` | Adds `perf.h` and `IVP_OP_QUERY_PERF`; no contract change |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.3.0 | `sdk-v1.3.0` | Adds `imageloader/loader_contract.h`; no change to the three contracts below |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
+| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 2 | `sdk-v1.3.0` | Seven `IVP_LOAD_*` opcodes plus their structures |
 
 All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
 typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
@@ -100,13 +110,26 @@ ordinary `INVOKE`, so neither contract version moves and 1.1.0 peers keep
 working; a plugin that does not advertise `IVP_CAP_QUERY_PERF` simply doesn't
 report timings.
 
+SDK 1.3.0 publishes the loading contract (`include/imageloader/`) that
+`imageloader` previously declared privately. It defines a new folder, the seven
+`IVP_LOAD_*` vendor opcodes, their config kinds, the tile/level/source/instance/
+view structures and the container, codec, filter, quality, backend and flag
+constants, all carrying `IVP_LOAD_CONTRACT_VERSION` 2. Nothing in the three
+contracts below moves: loading is expressed as ordinary vendor-opcode `INVOKE`
+calls, a plugin that does not implement `0x10001`..`0x10007` answers
+`IVP_STATUS_UNSUPPORTED`, and a 1.2.0 peer that never asks keeps working. A
+loader plugin advertises only `IVP_CAP_VENDOR` in the handshake, because
+`IVP_CAP_BIT(op)` is a 32-bit mask and cannot cover the vendor range; the
+concrete capability set is reported by `IVP_LOAD_INFO` instead.
+
 Tags are created when a contract version is released. Both the host and every
-plugin must pin the same tag:
+plugin must pin the same tag. `sdk-v1.3.0` is not pushed until the SDK release
+is cut, so consumers stay on `sdk-v1.2.0` until then:
 
 ```bash
 git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.2.0
+git checkout sdk-v1.2.0   # move to sdk-v1.3.0 once that tag exists
 ```
 
 ## Wire extensions
