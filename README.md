@@ -123,13 +123,12 @@ loader plugin advertises only `IVP_CAP_VENDOR` in the handshake, because
 concrete capability set is reported by `IVP_LOAD_INFO` instead.
 
 Tags are created when a contract version is released. Both the host and every
-plugin must pin the same tag. `sdk-v1.3.0` is not pushed until the SDK release
-is cut, so consumers stay on `sdk-v1.2.0` until then:
+plugin must pin the same tag:
 
 ```bash
 git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.2.0   # move to sdk-v1.3.0 once that tag exists
+git checkout sdk-v1.3.0
 ```
 
 ## Wire extensions
