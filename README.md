@@ -152,7 +152,7 @@ plugin must pin the same tag:
 ```bash
 git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.3.0
+git checkout sdk-v1.4.0
 ```
 
 ## Wire extensions
