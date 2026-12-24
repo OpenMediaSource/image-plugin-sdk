@@ -35,10 +35,12 @@ extern "C" {
 // ---------------------------------------------------------------------------
 
 // Version of this vendor contract. 1 was the initial draft; 2 adds
-// IVP_LOAD_READ_VIEW, the hardware-backend report and the viewport metadata.
+// IVP_LOAD_READ_VIEW, the hardware-backend report and the viewport metadata;
+// 3 adds host-delivered memory budgets (IvpLoadOpenRequest, IVP_LOAD_SET_BUDGET)
+// and the peak-memory report of IvpLoadInstanceDesc.
 // Append-only: fields and opcodes may be added, never reordered or removed.
 // A breaking change bumps this number, not IVP_PLUGIN_ABI_VERSION.
-#define IVP_LOAD_CONTRACT_VERSION 2u
+#define IVP_LOAD_CONTRACT_VERSION 3u
 
 // Product tag a license for the loader plugin carries. Host-side license
 // lookups and issuance records must spell it exactly like this.
@@ -72,7 +74,10 @@ enum
     IVP_LOAD_CLOSE = IVP_OP_VENDOR_BASE + 6,
     // Selects a pyramid level, samples and scales, and returns one viewport
     // image at the requested display size. This is the normal viewing path.
-    IVP_LOAD_READ_VIEW = IVP_OP_VENDOR_BASE + 7
+    IVP_LOAD_READ_VIEW = IVP_OP_VENDOR_BASE + 7,
+    // Adjusts the live CPU/GPU budgets of an open handle. Sent again whenever
+    // the host's own memory pressure changes; shrinking evicts before returning.
+    IVP_LOAD_SET_BUDGET = IVP_OP_VENDOR_BASE + 8
 };
 
 // One configuration kind per opcode. A source path never travels in the config
@@ -87,7 +92,8 @@ enum
     IVP_LOAD_CONFIG_READ_TILE = IVP_CONFIG_VENDOR_BASE + 4,
     IVP_LOAD_CONFIG_PREFETCH = IVP_CONFIG_VENDOR_BASE + 5,
     IVP_LOAD_CONFIG_CLOSE = IVP_CONFIG_VENDOR_BASE + 6,
-    IVP_LOAD_CONFIG_READ_VIEW = IVP_CONFIG_VENDOR_BASE + 7
+    IVP_LOAD_CONFIG_READ_VIEW = IVP_CONFIG_VENDOR_BASE + 7,
+    IVP_LOAD_CONFIG_SET_BUDGET = IVP_CONFIG_VENDOR_BASE + 8
 };
 
 // Capabilities reported by IVP_LOAD_INFO. These describe what this
@@ -104,7 +110,13 @@ enum
     IVP_LOAD_CAP_PROGRESSIVE = 1u << 3,
     // The source itself provides a pyramid, so READ_VIEW can pick a coarse
     // level instead of downsampling level 0.
-    IVP_LOAD_CAP_NATIVE_PYRAMID = 1u << 4
+    IVP_LOAD_CAP_NATIVE_PYRAMID = 1u << 4,
+    // The host may deliver CPU/GPU budgets through IvpLoadOpenRequest and
+    // IVP_LOAD_SET_BUDGET. A plugin without this bit ignores both and always
+    // runs on its own defaults, so the host must check it instead of assuming
+    // that a newer contract version is present (the handshake compares only
+    // IVP_PLUGIN_ABI_VERSION).
+    IVP_LOAD_CAP_HOST_BUDGET = 1u << 5
 };
 
 // ---------------------------------------------------------------------------
@@ -224,6 +236,45 @@ enum
 // Structures
 // ---------------------------------------------------------------------------
 
+// OPEN configuration (IVP_LOAD_CONFIG_OPEN), optional.
+//
+// OPEN historically carried no configuration: the path travels in buffer [0] and
+// the plugin used its built-in budgets. Because the tile cache is constructed
+// during OPEN, a budget can only take effect here or through SET_BUDGET later,
+// never per READ_VIEW call. A host that leaves config.size at 0 (or sends the
+// bare IVP_LOAD_CONFIG_OPEN kind) keeps the defaults, so this struct is a pure
+// append: the plugin reads it only when config.size >= sizeof(IvpLoadOpenRequest).
+typedef struct IvpLoadOpenRequest
+{
+    uint32_t struct_size;
+    uint32_t flags;             /* reserved, must be 0 */
+    uint64_t cpu_budget_bytes;  /* 0 = plugin default */
+    uint64_t gpu_budget_bytes;  /* 0 = plugin default (auto from adapter memory) */
+} IvpLoadOpenRequest;
+
+IVP_STATIC_ASSERT(sizeof(IvpLoadOpenRequest) == 24, "IvpLoadOpenRequest must be 24 bytes");
+
+// SET_BUDGET configuration (IVP_LOAD_CONFIG_SET_BUDGET). No buffers.
+//
+// Budgets are a resource statement from the host ("this is what I can spare"),
+// not a request parameter, so the plugin clamps a too-small value up to its own
+// floor and reports the effective value back through IVP_LOAD_INFO instead of
+// failing the call; the host reads that field rather than retrying. A side whose
+// field is 0 keeps its current budget, so one side may be adjusted alone.
+// Shrinking must evict before returning: INFO.cpu_cache_bytes/gpu_cache_bytes
+// never exceed the new budget afterwards.
+typedef struct IvpLoadBudgetRequest
+{
+    uint32_t struct_size;
+    uint32_t handle;
+    uint32_t flags;             /* reserved, must be 0 */
+    uint32_t reserved;
+    uint64_t cpu_budget_bytes;  /* 0 = leave unchanged */
+    uint64_t gpu_budget_bytes;  /* 0 = leave unchanged */
+} IvpLoadBudgetRequest;
+
+IVP_STATIC_ASSERT(sizeof(IvpLoadBudgetRequest) == 32, "IvpLoadBudgetRequest must be 32 bytes");
+
 // READ_TILE configuration (IVP_LOAD_CONFIG_READ_TILE).
 typedef struct IvpLoadTileRequest
 {
@@ -301,9 +352,11 @@ typedef struct IvpLoadInstanceDesc
     uint64_t hardware_fallbacks;
     uint32_t last_decode_us;
     uint32_t last_view_us;
+    uint64_t cpu_peak_bytes;  /* peak CPU bytes, decoder scratch included */
+    uint64_t gpu_peak_bytes;  /* peak GPU bytes, surfaces and staging included */
 } IvpLoadInstanceDesc;
 
-IVP_STATIC_ASSERT(sizeof(IvpLoadInstanceDesc) == 120, "IvpLoadInstanceDesc must be 120 bytes");
+IVP_STATIC_ASSERT(sizeof(IvpLoadInstanceDesc) == 136, "IvpLoadInstanceDesc must be 136 bytes");
 
 // One prefetch hint. PREFETCH carries a header plus a trailing array of these
 // packed into the same config blob.
@@ -382,7 +435,9 @@ IVP_STATIC_ASSERT(sizeof(IvpLoadViewInfo) == 56, "IvpLoadViewInfo must be 56 byt
 // PROBE      : config IVP_LOAD_CONFIG_PROBE (or IVP_CONFIG_DEFAULT).
 //              [0] in  : UTF-8 path (desc.size = bytes, no NUL)
 //              [0] out : IvpLoadSourceDesc + level_count IvpLoadLevelDesc
-// OPEN       : config IVP_LOAD_CONFIG_OPEN.
+// OPEN       : config IVP_LOAD_CONFIG_OPEN, optionally followed by an
+//              IvpLoadOpenRequest when config.size >= sizeof(IvpLoadOpenRequest);
+//              an empty config means "plugin defaults".
 //              [0] in  : UTF-8 path
 //              [0] out : IvpLoadInstanceDesc
 // INFO       : config IVP_LOAD_CONFIG_INFO, handle in config or in the request.
@@ -395,6 +450,7 @@ IVP_STATIC_ASSERT(sizeof(IvpLoadViewInfo) == 56, "IvpLoadViewInfo must be 56 byt
 // READ_VIEW  : config IvpLoadViewRequest.
 //              [0] out : viewport pixels at the requested display size
 //              [1] out : optional IvpLoadViewInfo; omit to skip metadata
+// SET_BUDGET : config IvpLoadBudgetRequest. No buffers.
 //
 // READ_VIEW output sizing follows the two-phase rule of the wire protocol: send
 // the request once with IVP_BUFFER_FLAG_QUERY_SIZE to learn the exact size

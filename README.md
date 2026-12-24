@@ -44,7 +44,7 @@ include/imageplugin/
   plugin.h                      Plugin-side C ABI v1 (generic invoke)
   host.h                        Host-side C ABI: spawn, info, invoke, cancel, shutdown
 include/imageloader/
-  loader_contract.h             ImageLoader vendor contract: the seven
+  loader_contract.h             ImageLoader vendor contract: the eight
                                 IVP_LOAD_* opcodes, tile/level/source/view
                                 structures, container and codec ids
 docs/plugin-contract-design.md  Design notes: lifecycle, framing, limits, security
@@ -68,7 +68,7 @@ structure layout from here, so the two cannot drift apart.
 | Wire extensions | `wire_ext.h` | host process <-> sandbox, negotiated | Additive bits only; active when `HELLO_ACK.flags` offers them |
 | Plugin ABI | `plugin.h` | sandbox <-> plugin library | Pure C, pointer-based, valid for one call |
 | Host API | `host.h` | host application <-> host runtime | Pure C, opaque `IvpHost` |
-| ImageLoader vendor ops | `imageloader/loader_contract.h` | host application <-> loader plugin | Vendor opcodes `0x10001`..`0x10007`; own `IVP_LOAD_CONTRACT_VERSION`, independent of `IVP_PLUGIN_ABI_VERSION` |
+| ImageLoader vendor ops | `imageloader/loader_contract.h` | host application <-> loader plugin | Vendor opcodes `0x10001`..`0x10008`; own `IVP_LOAD_CONTRACT_VERSION`, independent of `IVP_PLUGIN_ABI_VERSION` |
 
 A plugin exports `ivPluginGetApiV1` and nothing else. The sandbox does not fall
 back to any older table, so a library built against a removed contract fails the
@@ -90,10 +90,10 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.3.0 | `sdk-v1.3.0` | Adds `imageloader/loader_contract.h`; no change to the three contracts below |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.4.0 | `sdk-v1.4.0` | Adds host-delivered memory budgets and the peak report to the loader contract; no change to the three contracts below |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
-| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 2 | `sdk-v1.3.0` | Seven `IVP_LOAD_*` opcodes plus their structures |
+| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 3 | `sdk-v1.4.0` | Eight `IVP_LOAD_*` opcodes plus their structures |
 
 All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
 typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
@@ -121,6 +121,30 @@ calls, a plugin that does not implement `0x10001`..`0x10007` answers
 loader plugin advertises only `IVP_CAP_VENDOR` in the handshake, because
 `IVP_CAP_BIT(op)` is a 32-bit mask and cannot cover the vendor range; the
 concrete capability set is reported by `IVP_LOAD_INFO` instead.
+
+SDK 1.4.0 moves the loader contract to version 3 and adds host-delivered memory
+budgets, because the plugin previously had no way to learn what the host could
+spare: `IvpLoadInstanceDesc` reported `cpu_budget_bytes`/`gpu_budget_bytes` but
+nothing could set them, so both were constants (512 MiB and 0). Three pieces land
+together:
+
+- `IvpLoadOpenRequest` as an optional `IVP_LOAD_CONFIG_OPEN` payload
+  (`config.size >= sizeof(IvpLoadOpenRequest)`); an empty config keeps the old
+  defaults, so this is a pure append. Budgets must arrive at OPEN because the
+  tile cache is built there.
+- `IVP_LOAD_SET_BUDGET` (`0x10008`) with `IvpLoadBudgetRequest` for the live
+  handle, since host memory pressure changes while a file stays open and
+  reopening would re-read the index and drop the cache.
+- `cpu_peak_bytes`/`gpu_peak_bytes` in `IvpLoadInstanceDesc`, the peak report
+  §9 of the plugin design already promised; the struct grows 120 -> 136 bytes.
+
+A too-small budget is clamped up to the plugin's own floor and the effective
+value is reported by `IVP_LOAD_INFO`, not rejected: a budget is a resource
+statement, not a request parameter. Support is advertised as
+`IVP_LOAD_CAP_HOST_BUDGET`, not implied by the contract version, because the
+handshake compares only `IVP_PLUGIN_ABI_VERSION` -- a host pairing a new SDK with
+an older plugin must be able to tell that its budgets are being ignored. Nothing
+in the three contracts below moves.
 
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:
