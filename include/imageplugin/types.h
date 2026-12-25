@@ -189,6 +189,22 @@ enum
     // IVP_FORMAT_BYTES. The blob layout is imageplugin/perf.h; the plugin owns
     // the counters, so this is the only way the host learns intra-plugin time.
     IVP_OP_QUERY_PERF = 10,
+    // Inferential (neural) image operations. They are separate opcodes instead
+    // of new modes on IVP_OP_SCALE/DENOISE on purpose: the client picks the
+    // plugin for an opcode by manifest priority, so folding AI into a classic
+    // opcode would silently route every call to whichever plugin wins that
+    // opcode and leave the user no way to choose a backend. Distinct opcodes
+    // keep both implementations addressable from the same manifest.
+    IVP_OP_AI_SUPERRES = 11,   /* IvpAiConfig, RGBA8 in/out, scale 2x/4x      */
+    IVP_OP_AI_RESTORE = 12,    /* IvpAiConfig, RGBA8 in/out, same size        */
+    IVP_OP_AI_DENOISE = 13,    /* IvpAiConfig, RGBA8 in/out, same size        */
+    IVP_OP_AI_MATTING = 14,    /* reserved: alpha/foreground extraction       */
+    IVP_OP_AI_INPAINT = 15,    /* reserved: object removal with a mask input  */
+    IVP_OP_AI_SEGMENT = 16,    /* reserved: semantic mask                     */
+    IVP_OP_AI_CAPTION = 17,    /* reserved: text result in IVP_FORMAT_BYTES   */
+    // Enumerates the models a plugin can run, into one output buffer of
+    // IVP_FORMAT_BYTES. The blob layout is imageplugin/ai.h.
+    IVP_OP_QUERY_MODELS = 18,
     IVP_OP_VENDOR_BASE = 0x10000
 };
 
@@ -208,6 +224,8 @@ enum
     IVP_CONFIG_SDR2HDR = 8,
     IVP_CONFIG_HDR2SDR = 9,
     IVP_CONFIG_QUERY_PERF = 10,   /* IvpQueryPerfConfig (configs.h) */
+    IVP_CONFIG_AI = 11,           /* IvpAiConfig (configs.h) */
+    IVP_CONFIG_QUERY_MODELS = 12, /* IvpQueryModelsConfig (configs.h) */
     IVP_CONFIG_VENDOR_BASE = 0x10000
 };
 
@@ -226,6 +244,14 @@ enum
     IVP_CAP_SDR2HDR = IVP_CAP_BIT(IVP_OP_SDR2HDR),
     IVP_CAP_HDR2SDR = IVP_CAP_BIT(IVP_OP_HDR2SDR),
     IVP_CAP_QUERY_PERF = IVP_CAP_BIT(IVP_OP_QUERY_PERF),
+    IVP_CAP_AI_SUPERRES = IVP_CAP_BIT(IVP_OP_AI_SUPERRES),
+    IVP_CAP_AI_RESTORE = IVP_CAP_BIT(IVP_OP_AI_RESTORE),
+    IVP_CAP_AI_DENOISE = IVP_CAP_BIT(IVP_OP_AI_DENOISE),
+    IVP_CAP_AI_MATTING = IVP_CAP_BIT(IVP_OP_AI_MATTING),
+    IVP_CAP_AI_INPAINT = IVP_CAP_BIT(IVP_OP_AI_INPAINT),
+    IVP_CAP_AI_SEGMENT = IVP_CAP_BIT(IVP_OP_AI_SEGMENT),
+    IVP_CAP_AI_CAPTION = IVP_CAP_BIT(IVP_OP_AI_CAPTION),
+    IVP_CAP_QUERY_MODELS = IVP_CAP_BIT(IVP_OP_QUERY_MODELS),
     IVP_CAP_VENDOR = 0x80000000u
 };
 

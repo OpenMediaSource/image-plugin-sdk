@@ -37,7 +37,10 @@ include/imagegl/                ImageGL API: the GPU stages' public contract
   glscale.h ...                 One header per GPU stage, declarations only
 include/imageplugin/
   types.h                       Shared POD types: status, formats, opcodes, buffers
-  configs.h                     Fixed-layout config blobs (scale/restore/denoise/...)
+  configs.h                     Fixed-layout config blobs (scale/restore/denoise/...,
+                                plus IvpAiConfig and IvpQueryModelsConfig)
+  ai.h                          AI model manifest (IVP_OP_QUERY_MODELS): op/backend
+                                masks, tiling hints, weight/vram bytes, sha256
   process.h                     Wire protocol: framing, HELLO, INVOKE, RESULT, ...
   wire_ext.h                    Negotiated transport extensions: streamed outputs,
                                 shared arena (HELLO_ACK-gated, layout unchanged)
@@ -90,7 +93,7 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.4.0 | `sdk-v1.4.0` | Adds host-delivered memory budgets and the peak report to the loader contract; no change to the three contracts below |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.5.0 | `sdk-v1.5.0` | Adds the `IVP_OP_AI_*` family, `IvpAiConfig`, `IVP_OP_QUERY_MODELS` and `ai.h`; no change to the three contracts below |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
 | ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 3 | `sdk-v1.4.0` | Eight `IVP_LOAD_*` opcodes plus their structures |
@@ -145,6 +148,25 @@ statement, not a request parameter. Support is advertised as
 handshake compares only `IVP_PLUGIN_ABI_VERSION` -- a host pairing a new SDK with
 an older plugin must be able to tell that its budgets are being ignored. Nothing
 in the three contracts below moves.
+
+SDK 1.5.0 adds the inferential image family, and it is additive in the same way:
+`IVP_OP_AI_SUPERRES`..`IVP_OP_AI_CAPTION` (11..17), `IVP_OP_QUERY_MODELS` (18),
+their `IVP_CAP_*` bits, `IvpAiConfig` (`IVP_CONFIG_AI`), `IvpQueryModelsConfig`
+(`IVP_CONFIG_QUERY_MODELS`) and `ai.h` with the model manifest blob. Two
+decisions are worth stating:
+
+- AI work does **not** reuse `IVP_OP_SCALE`/`IVP_OP_DENOISE` with a new backend
+  enum. The client runtime picks the plugin for an opcode by manifest priority,
+  so a shared opcode would hand every call to whichever plugin wins it and leave
+  the user unable to choose an implementation. Separate opcodes keep the GL and
+  the neural implementation independently addressable from one `plugins.conf`.
+- Tiling stays a host concern. The host sends one tile per INVOKE and keeps the
+  loop, so progress, cancellation and per-tile failure never need a protocol
+  change; `IvpAiConfig::tile_size`/`overlap` only describe the padding of the
+  tile being passed in.
+
+A plugin that implements none of the AI opcodes simply does not advertise the
+bits, and a 1.4.0 peer that never asks keeps working.
 
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:

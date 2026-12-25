@@ -1,6 +1,6 @@
 # Out-of-process plugin contract
 
-Status: SDK 1.2.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.2.0`)
+Status: SDK 1.5.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.5.0`)
 
 This document is the design reference for the headers in `include/imageplugin/`.
 It explains *why* the contract is shaped the way it is and how the host, the
@@ -137,6 +137,52 @@ Rules that follow from reusing `INVOKE`:
   do so off the UI thread.
 - Snapshots carry no absolute timestamps from the host's clock; the plugin
   reports its own steady-clock deltas and the host lays out its timeline.
+
+`IVP_OP_QUERY_MODELS` (18) follows the same shape with `IvpQueryModelsConfig`
+and the `ai.h` manifest: the plugin owns the model list, so the host asks
+instead of guessing from the install directory. Two details differ from the
+perf snapshot:
+
+- Records carry fixed-size strings (id, name, version, license, sha256) and a
+  `reason` for models that are installed but not callable. The host must hide a
+  model without `IVP_AI_MODEL_FLAG_AVAILABLE` and show the reason, rather than
+  sending a call that can only fail.
+- A manifest that does not fit the output buffer is truncated on a record
+  boundary and `desc.size` is shrunk to what was written; a half record is
+  never emitted.
+
+### AI operations (SDK 1.5.0)
+
+`IVP_OP_AI_SUPERRES`/`_RESTORE`/`_DENOISE` (11..13) are ordinary `INVOKE`
+calls carrying `IvpAiConfig` and two `RGBA8` buffers: one input tile, one output
+tile. `_MATTING`/`_INPAINT`/`_SEGMENT`/`_CAPTION` (14..17) are reserved and
+answer `IVP_STATUS_UNSUPPORTED` until a plugin implements them.
+
+Why a separate family instead of a new backend enum on the classic opcodes:
+
+- Plugin selection is per opcode (manifest `priority`), so an AI implementation
+  sharing `IVP_OP_SCALE` would silently lose to — or steal from — the GL
+  implementation and the user could not choose either one explicitly.
+- The buffer contract differs. A classic op is expected to be fast and
+  streamable; an AI op may take seconds per tile, wants an output-size query
+  first, and needs the session warm.
+
+Tiling ownership is deliberately the host's:
+
+- One tile per `INVOKE`. The host iterates, so progress and cancellation need no
+  protocol change: it simply stops sending tiles. `IvpAiConfig::tile_size` and
+  `overlap` describe the padding of the tile in hand, not how many tiles exist.
+- The plugin must validate the padding against its model and reject a tile that
+  is too small with `IVP_STATUS_INVALID_ARGUMENT` instead of padding silently.
+- Session reuse is the plugin's job. Rebuilding an inference session per tile is
+  a two-orders-of-magnitude mistake, so a plugin caches sessions by `model_id`
+  and honours `max_vram_mb` by evicting.
+- `IVP_BUFFER_FLAG_QUERY_SIZE` on the output descriptor asks for the required
+  target size without transferring pixels, which is how the host sizes a
+  super-resolution tile before allocating.
+- Ops that genuinely need whole-image context (segmentation, captioning) keep
+  the tiling inside the plugin and are invoked once; they are the exception, and
+  they still report their result through the same buffer descriptors.
 
 ### RESULT
 

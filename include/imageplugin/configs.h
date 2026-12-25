@@ -304,6 +304,77 @@ enum
     IVP_PERF_QUERY_RESET = 0x2
 };
 
+// ---------------------------------------------------------------------------
+// IVP_CONFIG_AI
+// ---------------------------------------------------------------------------
+//
+// Backend selection for the IVP_OP_AI_* family. Kept separate from
+// IVP_BACKEND_* above because "GPU" means something different here: the classic
+// backends name a GL stage, these name an inference execution provider.
+enum
+{
+    IVP_AI_BACKEND_AUTO = 0,   /* the plugin picks the fastest it has */
+    IVP_AI_BACKEND_CPU = 1,    /* ONNX Runtime CPU EP, or an equivalent CPU path */
+    IVP_AI_BACKEND_DML = 2,    /* ONNX Runtime DirectML EP (Windows) */
+    IVP_AI_BACKEND_CORE_ML = 3,/* ONNX Runtime CoreML EP (macOS) */
+    IVP_AI_BACKEND_VULKAN = 4  /* Vulkan compute path (Windows/Linux ARM64) */
+};
+
+enum
+{
+    IVP_AI_PRECISION_AUTO = 0,
+    IVP_AI_PRECISION_FP32 = 1,
+    IVP_AI_PRECISION_FP16 = 2
+};
+
+#define IVP_AI_MODEL_ID_MAX 64
+
+// One call of any IVP_OP_AI_* opcode. The host sends one tile per INVOKE and
+// keeps the tiling loop itself, so progress, cancellation and per-tile failure
+// stay host concerns; `tile_size`/`overlap` only tell the plugin how to pad a
+// tile it is given, never how many tiles to expect.
+typedef struct IvpAiConfig
+{
+    uint32_t struct_size;
+    int32_t enabled;
+    int32_t backend;         /* IVP_AI_BACKEND_* */
+    int32_t scale;           /* 2 or 4 for IVP_OP_AI_SUPERRES; 0 = model default */
+    int32_t tile_size;       /* 0 = plugin default */
+    int32_t overlap;         /* padding px per side; 0 = model default */
+    int32_t max_vram_mb;     /* session/VRAM budget; 0 = plugin default */
+    int32_t precision;       /* IVP_AI_PRECISION_* */
+    int32_t warmup;          /* nonzero: build the session before timing */
+    char model_id[IVP_AI_MODEL_ID_MAX]; /* empty = plugin default model */
+} IvpAiConfig;
+
+IVP_STATIC_ASSERT(sizeof(IvpAiConfig) == 100, "IvpAiConfig must be 100 bytes");
+
+// ---------------------------------------------------------------------------
+// IVP_CONFIG_QUERY_MODELS
+// ---------------------------------------------------------------------------
+//
+// Enumerates the model manifest (imageplugin/ai.h) into one output buffer of
+// IVP_FORMAT_BYTES, mirroring how IVP_OP_QUERY_PERF reports timings: the plugin
+// owns the list, so asking is the only way the host learns it.
+typedef struct IvpQueryModelsConfig
+{
+    uint32_t struct_size;
+    uint32_t flags;          /* IVP_MODELS_QUERY_*, 0 = defaults */
+    uint32_t opcode_filter;  /* 0 = every AI opcode, else IVP_OP_AI_* */
+    uint32_t reserved;
+} IvpQueryModelsConfig;
+
+IVP_STATIC_ASSERT(sizeof(IvpQueryModelsConfig) == 16,
+    "IvpQueryModelsConfig must be 16 bytes");
+
+enum
+{
+    // Report models that are installed but unusable (missing weights, license
+    // not accepted) as well, with the reason attached. Without this bit the
+    // host only sees models it can call right now.
+    IVP_MODELS_QUERY_INCLUDE_UNAVAILABLE = 0x1
+};
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
