@@ -37,10 +37,12 @@ extern "C" {
 // Version of this vendor contract. 1 was the initial draft; 2 adds
 // IVP_LOAD_READ_VIEW, the hardware-backend report and the viewport metadata;
 // 3 adds host-delivered memory budgets (IvpLoadOpenRequest, IVP_LOAD_SET_BUDGET)
-// and the peak-memory report of IvpLoadInstanceDesc.
+// and the peak-memory report of IvpLoadInstanceDesc; 4 gives the spare dword of
+// IvpLoadViewInfo a meaning (decode_us) so a host can tell decode time from
+// sampling time inside one READ_VIEW -- the size of the struct does not change.
 // Append-only: fields and opcodes may be added, never reordered or removed.
 // A breaking change bumps this number, not IVP_PLUGIN_ABI_VERSION.
-#define IVP_LOAD_CONTRACT_VERSION 3u
+#define IVP_LOAD_CONTRACT_VERSION 4u
 
 // Product tag a license for the loader plugin carries. Host-side license
 // lookups and issuance records must spell it exactly like this.
@@ -422,8 +424,16 @@ typedef struct IvpLoadViewInfo
     uint64_t tiles_hit;
     uint64_t tiles_decoded;
     uint64_t tiles_missing;
-    uint32_t elapsed_us;
-    uint32_t reserved;
+    uint32_t elapsed_us;       /* whole request, plugin entry to last pixel */
+    /* Microseconds this request spent acquiring tiles: cache lookups plus the
+       reads and decodes that were misses, across the worker pool, so it is wall
+       time and not summed thread time. elapsed_us - decode_us is therefore what
+       sampling, blending and assembly cost together -- the split a host needs to
+       tell "still paying for decode" from "paying for resampling", e.g. when
+       deciding whether a pan is cheap enough to re-render at full quality.
+       Zero when the request had no tile to acquire. Was a reserved dword while
+       the contract was 3; hosts that predate contract 4 read it as 0. */
+    uint32_t decode_us;
 } IvpLoadViewInfo;
 
 IVP_STATIC_ASSERT(sizeof(IvpLoadViewInfo) == 56, "IvpLoadViewInfo must be 56 bytes");

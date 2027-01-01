@@ -96,7 +96,7 @@ handshake with a named error instead of half-working.
 | SDK release | `project(ImagePluginSdk VERSION)` | 1.5.0 | `sdk-v1.5.0` | Adds the `IVP_OP_AI_*` family, `IvpAiConfig`, `IVP_OP_QUERY_MODELS` and `ai.h`; no change to the three contracts below |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
-| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 3 | `sdk-v1.4.0` | Eight `IVP_LOAD_*` opcodes plus their structures |
+| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 4 | not tagged yet | Eight `IVP_LOAD_*` opcodes plus their structures; 4 gives `IvpLoadViewInfo`'s spare dword a meaning (`decode_us`), size unchanged |
 
 All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
 typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
