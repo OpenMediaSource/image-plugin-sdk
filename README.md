@@ -93,10 +93,10 @@ handshake with a named error instead of half-working.
 
 | Contract | Constant | Version | Tag | Notes |
 |----------|----------|---------|-----|-------|
-| SDK release | `project(ImagePluginSdk VERSION)` | 1.5.0 | `sdk-v1.5.0` | Adds the `IVP_OP_AI_*` family, `IvpAiConfig`, `IVP_OP_QUERY_MODELS` and `ai.h`; no change to the three contracts below |
+| SDK release | `project(ImagePluginSdk VERSION)` | 1.6.0 | `sdk-v1.6.0` | Loader contract 4: `IvpLoadViewInfo`'s spare dword becomes `decode_us`, size unchanged; no change to the other two contracts |
 | Plugin ABI | `IVP_PLUGIN_ABI_VERSION` | 1 | `sdk-v1.0.0` | `ivPluginGetApiV1` |
 | Wire protocol | `IVP_PROTOCOL_VERSION` | 1 | `sdk-v1.0.0` | Host <-> sandbox frames |
-| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 4 | not tagged yet | Eight `IVP_LOAD_*` opcodes plus their structures; 4 gives `IvpLoadViewInfo`'s spare dword a meaning (`decode_us`), size unchanged |
+| ImageLoader vendor ops | `IVP_LOAD_CONTRACT_VERSION` | 4 | `sdk-v1.6.0` | Eight `IVP_LOAD_*` opcodes plus their structures; 4 gives `IvpLoadViewInfo`'s spare dword a meaning (`decode_us`), size unchanged |
 
 All three contracts start at version 1 in SDK 1.0.0. The pre-1.0 in-process
 typed table (`abi.h`, `ivPluginGetApi`) was removed: the sandbox never
@@ -168,13 +168,21 @@ decisions are worth stating:
 A plugin that implements none of the AI opcodes simply does not advertise the
 bits, and a 1.4.0 peer that never asks keeps working.
 
+SDK 1.6.0 releases loader contract 4. The change is one field meaning, not a
+layout change: `IvpLoadViewInfo`'s spare dword is now `decode_us`, the wall-clock
+time a `READ_VIEW` spent acquiring tiles, so `elapsed_us - decode_us` is the
+sampling and assembly stage. The struct stays 56 bytes and the field's offset is
+unchanged, so a host built against contract 3 reads 0 there -- the old
+`reserved` value -- and keeps working; only a host that wants the split has to
+know about it. Everything else in the loading contract is untouched.
+
 Tags are created when a contract version is released. Both the host and every
 plugin must pin the same tag:
 
 ```bash
 git submodule add https://github.com/OpenMediaSource/image-plugin-sdk.git third_party/image-plugin-sdk
 cd third_party/image-plugin-sdk
-git checkout sdk-v1.4.0
+git checkout sdk-v1.6.0
 ```
 
 ## Wire extensions

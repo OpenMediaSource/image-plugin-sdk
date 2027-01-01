@@ -1,6 +1,7 @@
 # Out-of-process plugin contract
 
-Status: SDK 1.5.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.5.0`)
+Status: SDK 1.6.0 — protocol v1 / plugin ABI v1 (tag `sdk-v1.6.0`); the loader
+vendor contract is at version 4, released by the same tag
 
 This document is the design reference for the headers in `include/imageplugin/`.
 It explains *why* the contract is shaped the way it is and how the host, the
